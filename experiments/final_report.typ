@@ -49,7 +49,10 @@
   ([#p.at(2)], [#if r.heldout_dataset.ends-with("broader") [Broader] else [Original]],
    [#calc.round(r.arm_mae_rad, digits: 4)], [#r.gripper_correct/#r.frames])
 }
-#let revrow(key, label) = ([#label], text(font: "DejaVu Sans Mono", size: 8pt, revisions.at(key).revision))
+#let public = json("/experiments/public_resources.json")
+#let publicrow(label, url, revision) = (
+  link(url + "/tree/" + revision, text(fill: rgb("#145856"), underline(label))),
+  text(font: "DejaVu Sans Mono", size: 8pt, revision))
 
 #text(size: 10pt, weight: "bold", fill: rgb("#145856"))[Physical AI · Entry Level · Individual project]
 #v(3pt)
@@ -191,21 +194,26 @@ Both collections sampled lamp intensities from 4,500 to 5,500 and colour tempera
 #pagebreak()
 = Work Distribution
 
-Kan Tippayamontri (m1461023) is the sole student contributor and holds 100% of the student responsibility for this individual project. The work covers collection, verification, policy training, evaluation, interpretation and reporting. Codex assisted with implementation, running the local experiments and drafting the report.
+Kan Tippayamontri (m1461023) is the sole student contributor and holds 100% of the student responsibility for this individual project. The work covers collection, verification, policy training, evaluation, interpretation and reporting. Codex assisted with implementation, running the experiments and preparing the submission materials. The presentation uses synthesized English narration.
 
 = Resources
 
-The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. All public evaluations ran on the same GeForce RTX 4090 with driver 580.196.07. The original ACT evaluations used the open kernel module. The follow-up evaluations used the proprietary module with GSP firmware disabled after two collection timeouts. Original ACT training used CUDA. Broader ACT training used a Ryzen 7 8700G CPU. Local dataset IDs are `m1461023/cup-baseline` and `m1461023/cup-broader`. Model and dataset repositories are clonable from `outputs/revisions/`. The individual source branch is `entry/cup-stacking`.
+The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. All public evaluations ran on the same GeForce RTX 4090 with driver 580.196.07. The original ACT evaluations used the open kernel module. The follow-up evaluations used the proprietary module with GSP firmware disabled after two collection timeouts. Original ACT training used CUDA. Broader ACT training used a Ryzen 7 8700G CPU.
 
 #table(columns: (1.12fr, 2fr),
-  table.header([*Local resource*], [*Git revision*]),
-  ..revrow("experiment-source", "Experiment source"),
-  ..revrow("baseline-dataset", "Original dataset"), ..revrow("broader-dataset", "Broader dataset"),
-  ..trained.map(p => revrow(p.at(1), p.at(2))).flatten())
-#cap[*Table 5.* Local revisions preserve the exact model files, processors, recordings and code. Public Hugging Face and GitHub links for the individual project are pending publication.]
+  table.header([*Public resource*], [*Published commit*]),
+  ..publicrow("Experiment source (GitHub)", public.source, revisions.at("experiment-source").revision),
+  ..public.artifacts.map(a => publicrow(a.label, a.url, a.revision)).flatten())
+#cap[*Table 5.* Each resource name opens its exact published version. The two Hugging Face datasets include both camera streams, joint data and episode metadata. The model repository includes the weights, configuration and processors used for evaluation.]
 
-The highest measured public score is #top-score/24, achieved by #leaders.map(p => p.at(2)).join(", "). The checkpoint and its processors are in `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`.
-The local reproduction guide is `experiments/README.md`. The course evaluator has SHA-256
+*Public download check.* A fresh checkout using the installed Isaac Sim runtime loaded the published checkpoint and its processors. It stacked 20/24 (83.3%) on a second run at seed 42. The six-checkpoint comparison in Table 2 uses the original 19/24 run. The two runs had exactly matching recorded starting factors and instructions in 18 trials, with the same outcome on all 18.
+
+#table(columns: (1.12fr, 2fr), inset: (x: 5pt, y: 3pt),
+  table.header([*Evaluated checkpoint*], [*Local artifact commit*]),
+  ..trained.map(p => (p.at(2), text(font: "DejaVu Sans Mono", size: 8pt, revisions.at(p.at(1)).revision))).flatten())
+#cap[*Table 6.* The experiment archived each evaluated checkpoint locally. Table 5 gives the public Hub revision of the winning checkpoint.]
+
+#leaders.map(p => p.at(2)).join(", ") led the six-checkpoint comparison with #top-score/24. The source repository’s #link(public.source + "/blob/" + revisions.at("experiment-source").revision + "/experiments/README.md")[reproduction guide] gives the commands to download the published files and run the checkpoint. The course evaluator has SHA-256
 #text(font: "DejaVu Sans Mono", size: 7pt)[5e9afa822474f600885af7c8a79fa6d0b5988bf34450e8aca6e582d06f6b83cf].
 
 Course simulator, public evaluator and verifier. #link("https://github.com/HCIS-Lab/physical-ai26-course-project/tree/c167fd01ba2182773e3c1ebc9c0231b60b691536")[HCIS Lab, pinned course framework]. #linebreak()

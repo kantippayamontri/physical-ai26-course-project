@@ -4,7 +4,34 @@ Kan Tippayamontri · m1461023 · individual Entry Level project
 
 The course repository is pinned at `c167fd01ba2182773e3c1ebc9c0231b60b691536`, Isaac Lab at `4df6560e187f2cc66685b41b21b259f4485d0c22`, Isaac Sim at 5.1.0 and LeRobot at 0.4.4. The experiment branch is `entry/cup-stacking`. The public task file is `eval/cup_stacking_eval.py`, SHA-256 `5e9afa822474f600885af7c8a79fa6d0b5988bf34450e8aca6e582d06f6b83cf`.
 
-The local report is `../report.pdf`. Its submission archive is `../m1461023_cp.zip`. It contains only `report.pdf` at the ZIP root. Publication and institutional submission are separate from this local implementation.
+The individual submission archive, `../m1461023_cp.zip`, contains the English report (`report.pdf`) and narrated presentation (`video.mp4`) at its root.
+
+## Run the published checkpoint
+
+Clone the project and its pinned Isaac Lab submodule. On a supported Linux/NVIDIA workstation, install the course simulator environment following the [setup guide](../docs/getting_started.md). The commands below use the Hugging Face CLI included in that environment.
+
+```bash
+git clone --recurse-submodules --branch entry/cup-stacking https://github.com/kantippayamontri/physical-ai26-course-project.git
+cd physical-ai26-course-project
+make install-sim
+source scripts/sim_env.sh
+hf download kantipTH/physical-ai26-cup-broader-trajectory \
+    --revision 7117f7e9b31528a90ccab0e76a30f76d140d3972 --local-dir checkpoints/broader-trajectory
+python scripts/rollout.py --task eval/cup_stacking_eval.py --policy_type lerobot-cuptrajectory \
+    --policy_checkpoint_path checkpoints/broader-trajectory --seed 42 --num_envs 3 \
+    --eval_rounds 24 --enable_cameras --headless --device cuda
+```
+
+The evaluator prints the path of the per-trial JSONL in `outputs/rollout/`. The six-checkpoint comparison uses the original 19/24 result. A fresh checkout using anonymously downloaded model files and the installed Isaac Sim runtime scored 20/24 on a second run with the same settings. Eighteen logged starts matched exactly and had the same outcome in both runs. [Reference evaluation](broader-trajectory-public.jsonl) · [Public download evaluation](broader-trajectory-public-rerun.jsonl)
+
+To inspect the demonstrations or repeat the coverage analysis, download these exact dataset revisions. Both repositories also carry the `v3.0` tag used by the LeRobot dataset reader. Use the general environment for the verification stage below.
+
+```bash
+hf download kantipTH/physical-ai26-cup-baseline --repo-type dataset \
+    --revision 7940a0aa6c9de8754ef2dffad39a2977aad7605b --local-dir datasets/m1461023/cup-baseline
+hf download kantipTH/physical-ai26-cup-broader --repo-type dataset \
+    --revision dbb2beac40a1494ff39e1bb0c9064402f1c604dd --local-dir datasets/m1461023/cup-broader
+```
 
 ## Data and evaluation
 
@@ -58,7 +85,7 @@ bash experiments/run.sh "$run" rollout trajectory
 bash experiments/run.sh "$run" compare trajectory
 ```
 
-The best public checkpoint is `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`, with evaluated model revision `cd9993144a711d4f2da3bc4afcff51d4911301b3`. The course runner removes the training-only `use_peft: false` setting on first load. The trained and evaluated revisions have identical weights and processors. The runner loads the `lerobot-cuptrajectory` implementation from `scripts/cup_trajectory.py`. To reproduce its score, run `bash experiments/run.sh broader rollout trajectory` followed by `bash experiments/run.sh broader compare trajectory`. The following course command checks how many original ACT starts are covered by the broader dataset.
+The best public checkpoint is `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`, with local artifact revision `cd9993144a711d4f2da3bc4afcff51d4911301b3`. The published model revision is `7117f7e9b31528a90ccab0e76a30f76d140d3972`. The course runner removes the training-only `use_peft: false` setting on first load. The trained and evaluated revisions have identical weights and processors. The runner loads the `lerobot-cuptrajectory` implementation from `scripts/cup_trajectory.py`. To reproduce its score, run `bash experiments/run.sh broader rollout trajectory` followed by `bash experiments/run.sh broader compare trajectory`. The following course command checks how many original ACT starts are covered by the broader dataset.
 
 ```bash
 source outputs/setup/general-env.sh
@@ -81,7 +108,7 @@ python scripts/store.py compare --store stores/cup-broader --spec my_specs/objec
 
 The revisions manifest records both datasets and all six evaluated checkpoints. On two boots the RTX 4090 with the open NVIDIA 580.196.07 kernel module logged a GSP RPC timeout (Xid 119) during collection. The four follow-up evaluations completed with the proprietary module at the same version and GSP firmware disabled. The earlier kernel evidence is in `outputs/setup/gpu-driver580-timeout.log` and `outputs/setup/gpu-second-timeout.log`. The follow-up run log and driver check are in `outputs/setup/public-after-driver.log` and `outputs/setup/gpu-proprietary-public.log`.
 
-Build the figures, snapshot the finished artifacts, compile the report and check the local ZIP. On this workstation Typst is installed in the separate report environment. The packaging check verifies page count, the seven sections in order, identity, ZIP contents and the embedded PDF bytes.
+Place the recorded English presentation at `../video.mp4` before building. On the experiment workstation, use the saved evidence, Typst report environment and FFmpeg. The builder checks the page count, required headings, identity, four pinned links, presentation duration and audio/video tracks. It verifies both archived files against their originals.
 
 ```bash
 source outputs/setup/general-env.sh

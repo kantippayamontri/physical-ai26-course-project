@@ -1,0 +1,20 @@
+{
+  "source": "https://github.com/kantippayamontri/physical-ai26-course-project",
+  "artifacts": [
+    {
+      "label": "Original dataset",
+      "url": "https://huggingface.co/datasets/kantipTH/physical-ai26-cup-baseline",
+      "revision": "7940a0aa6c9de8754ef2dffad39a2977aad7605b"
+    },
+    {
+      "label": "Broader dataset",
+      "url": "https://huggingface.co/datasets/kantipTH/physical-ai26-cup-broader",
+      "revision": "dbb2beac40a1494ff39e1bb0c9064402f1c604dd"
+    },
+    {
+      "label": "Best model and processors",
+      "url": "https://huggingface.co/kantipTH/physical-ai26-cup-broader-trajectory",
+      "revision": "7117f7e9b31528a90ccab0e76a30f76d140d3972"
+    }
+  ]
+}
