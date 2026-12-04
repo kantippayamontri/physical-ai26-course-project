@@ -58,7 +58,7 @@ bash experiments/run.sh "$run" rollout trajectory
 bash experiments/run.sh "$run" compare trajectory
 ```
 
-The best public checkpoint is `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`, with local model revision `627efcd39903e37830dbee2975352e534cfee31b`. The public runner loads its `lerobot-cuptrajectory` implementation from `scripts/cup_trajectory.py`. To reproduce its score, run `bash experiments/run.sh broader rollout trajectory` followed by `bash experiments/run.sh broader compare trajectory`. The following course command checks how many original ACT starts are covered by the broader dataset.
+The best public checkpoint is `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`, with evaluated model revision `cd9993144a711d4f2da3bc4afcff51d4911301b3`. The course runner removes the training-only `use_peft: false` setting on first load. The trained and evaluated revisions have identical weights and processors. The runner loads the `lerobot-cuptrajectory` implementation from `scripts/cup_trajectory.py`. To reproduce its score, run `bash experiments/run.sh broader rollout trajectory` followed by `bash experiments/run.sh broader compare trajectory`. The following course command checks how many original ACT starts are covered by the broader dataset.
 
 ```bash
 source outputs/setup/general-env.sh
