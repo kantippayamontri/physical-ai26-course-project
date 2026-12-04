@@ -1,5 +1,7 @@
 # Robot Learning from Evaluation Feedback
 
+Kan Tippayamontri’s individual Cup Stacking experiment includes two data collections, ACT training and public rollout evaluation. [Experiment and reproduction instructions](experiments/README.md)
+
 This repository provides a simulation-based learning framework for robot manipulation, covering three pick-and-place tasks. It includes tools for recording demonstrations in Isaac Lab using a provided state machine or keyboard teleoperation, verifying collected datasets, training imitation-learning policies with LeRobot, and evaluating trained policies using a provided rollout script.
 
 > **Platform:** Linux with an NVIDIA GPU. Simulation runs on the host in the
