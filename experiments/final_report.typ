@@ -162,7 +162,10 @@ In the opening front demonstration image, resizing reduces the visible blue and 
   table.header([*Policy*], [*Held-out data*], [*Arm MAE (rad)*], [*Gripper signs correct*]),
   ..trained.filter(p => p.at(0) in transfer).map(transfer-row).flatten())
 #cap[*Table 4.* Each checkpoint sees eight frames per episode from the other dataset. The test takes the first action from a fresh chunk at frames 0, 120, 237, 259, 340, 475, 530 and 594. It uses the deployed image resize, checkpoint processors and unnormalized joint targets.]
-On the broader holdout, extending original ACT training lowered arm error slightly, from 0.0249 to 0.0236 rad, while gripper accuracy fell from 207/208 to 205/208. Broader ACT at 2,000 updates reproduced all 296 sampled original gripper signs. The two training distributions have different holdout sets. Comparing their error magnitudes cannot establish which one stacks better.
+On the broader holdout, extending original ACT training lowered arm error from 0.0249 to 0.0236 rad, while gripper agreement fell from 207/208 to 205/208. #if "broader-10k" in transfer [
+  #let extended = transfer.at("broader-10k")
+  On the original holdout, the broader 2,000- and 10,000-update checkpoints averaged #calc.round(transfer.broader.arm_mae_rad, digits: 4) and #calc.round(extended.arm_mae_rad, digits: 4) rad of arm error. They matched #transfer.broader.gripper_correct and #extended.gripper_correct of #extended.frames gripper commands, respectively.
+] else [Broader ACT at 2,000 updates reproduced all 296 sampled original gripper signs.] The holdout differs between training distributions. Live trials are needed to rank their stacking performance.
 
 #sub[How reliable are the demonstrations?]
 All 63 saved demonstrations reached the public geometry at least once. One broader demonstration illustrates the difference between reaching and maintaining the stack. Episode 16 first qualified at frame 508 and last qualified at frame 582. At frame 594 the horizontal offsets were +24.0 mm and −24.9 mm, outside the 20 mm tolerance, despite a vertical offset of 90.0 mm. The recorder’s looser horizontal acceptance test retained the episode. The public evaluator would have ended at its first qualifying step.
@@ -184,7 +187,7 @@ Kan Tippayamontri (m1461023) is the sole student contributor and holds 100% of t
 
 = Resources
 
-The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. The simulator ran on a GeForce RTX 4090 with driver 580.196.07. The original ACT models trained on CUDA and the broader 2,000-update ACT run used a Ryzen 7 8700G CPU. Local dataset IDs are `m1461023/cup-baseline` and `m1461023/cup-broader`. Model and dataset repositories are clonable from `outputs/revisions/`. The individual source branch is `entry/cup-stacking`.
+The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. The simulator ran on a GeForce RTX 4090 with driver 580.196.07. Original ACT training used CUDA. Broader ACT training used a Ryzen 7 8700G CPU. Local dataset IDs are `m1461023/cup-baseline` and `m1461023/cup-broader`. Model and dataset repositories are clonable from `outputs/revisions/`. The individual source branch is `entry/cup-stacking`.
 
 #table(columns: (1.12fr, 2fr),
   table.header([*Local resource*], [*Git revision*]),
