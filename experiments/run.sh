@@ -92,14 +92,23 @@ PY
         cp "$raw_log" "$evidence/rollout.jsonl"
         ;;
     view)
+        export XDG_CONFIG_HOME="$PWD/outputs/viewer/config" XDG_DATA_HOME="$PWD/outputs/viewer/data"
+        rerun analytics disable >/dev/null
         lerobot-dataset-viz --repo-id "$dataset" --root "datasets/$dataset" --episode-index 0 \
             --num-workers 0 --batch-size 8 --display-compressed-images --save 1 --output-dir "$evidence"
-        viewer=(rerun "$evidence/m1461023_cup-${run}_episode_0.rrd" --window-size 1400x900 --screenshot-to "$evidence/viewer.png")
+        png=$(mktemp "$evidence/viewer-XXXXXX.png")
+        viewer=(rerun "$evidence/m1461023_cup-${run}_episode_0.rrd" --window-size 1400x900 --screenshot-to "$png")
         if command -v xvfb-run >/dev/null; then
-            xvfb-run -a -s "-screen 0 1400x900x24" "${viewer[@]}"
-        else
-            "${viewer[@]}"
+            viewer=(env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1400x900x24" "${viewer[@]}")
         fi
+        status=0
+        "${viewer[@]}" > "$evidence/viewer-render.log" 2>&1 || status=$?
+        # Rerun 0.26.2 can exit 102 during shutdown after writing a complete screenshot.
+        if (( status != 0 )); then
+            [[ $status == 102 ]] && grep -Fq 'Failed to take store hub from the Viewer' "$evidence/viewer-render.log" || exit "$status"
+        fi
+        python -c 'from PIL import Image; import sys; im = Image.open(sys.argv[1]); assert im.format == "PNG" and im.width >= 1000; im.verify()' "$png"
+        mv "$png" "$evidence/viewer.png"
         ;;
     *) echo "Expected collect, verify, train, rollout, compare, view, or all" >&2; exit 2 ;;
 esac

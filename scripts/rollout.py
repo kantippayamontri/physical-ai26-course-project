@@ -150,7 +150,7 @@ parser.add_argument(
 )
 parser.add_argument(
     "--snapshot_dir", type=_Path,
-    help="Save RGB views of the first trial in each batch every 120 control steps.",
+    help="Save the two camera views every 120 steps and before the last action of each trial.",
 )
 parser.add_argument(
     "--num_envs",
@@ -639,6 +639,11 @@ def main():
         from PIL import Image
         args_cli.snapshot_dir.mkdir(parents=True, exist_ok=True)
 
+        def save_views(observation, env_index, prefix):
+            for camera in camera_infos:
+                rgb = observation[camera][env_index].cpu().numpy().astype(np.uint8, copy=False)
+                Image.fromarray(rgb).save(args_cli.snapshot_dir / f"{prefix}-{camera}.png")
+
     # Parallel evaluation runs `num_envs` episodes per synchronized round. All
     # envs reset together, step in lockstep on a batched policy call, and the
     # policy is reset at each round boundary so its internal queues never mix
@@ -686,16 +691,18 @@ def main():
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
-                if args_cli.snapshot_dir and step % 120 == 0 and not done_mask[0]:
-                    for camera in camera_infos:
-                        rgb = policy_obs_dict[camera][0].cpu().numpy()
-                        filename = f"trial-{episodes_done:03d}-step-{step:04d}-{camera}.png"
-                        Image.fromarray(rgb).save(args_cli.snapshot_dir / filename)
+                if args_cli.snapshot_dir and step % 120 == 0:
+                    for e in (~done_mask[:batch]).nonzero().flatten().tolist():
+                        save_views(policy_obs_dict, e, f"trial-{episodes_done + e:03d}-step-{step:04d}")
                 step += 1
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 
                 newly_done = (reset_terminated | reset_time_outs) & ~done_mask
+                if args_cli.snapshot_dir:
+                    # env.step auto-resets completed trials. Keep the images used to choose the last action.
+                    for e in newly_done[:batch].nonzero().flatten().tolist():
+                        save_views(policy_obs_dict, e, f"trial-{episodes_done + e:03d}-last-observed")
                 # A success DoneTerm reports via `terminated`; time out via `truncated`.
                 success_mask |= reset_terminated & newly_done
                 done_mask |= reset_terminated | reset_time_outs
