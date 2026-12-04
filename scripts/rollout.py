@@ -149,6 +149,10 @@ parser.add_argument(
     help="Print observation and action tensor shapes around each local LeRobot inference call.",
 )
 parser.add_argument(
+    "--snapshot_dir", type=_Path,
+    help="Save RGB views of the first trial in each batch every 120 control steps.",
+)
+parser.add_argument(
     "--num_envs",
     type=int,
     default=1,
@@ -631,6 +635,9 @@ def main():
 
     setup_dual_viewports()
 
+    if args_cli.snapshot_dir:
+        from PIL import Image
+        args_cli.snapshot_dir.mkdir(parents=True, exist_ok=True)
 
     # Parallel evaluation runs `num_envs` episodes per synchronized round. All
     # envs reset together, step in lockstep on a batched policy call, and the
@@ -668,6 +675,7 @@ def main():
         controller.reset()
         done_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
         success_mask = torch.zeros(num_envs, dtype=torch.bool, device=env.device)
+        step = 0
 
         while simulation_app.is_running():
             with torch.inference_mode():
@@ -678,6 +686,12 @@ def main():
                 policy_obs_dict = preprocess_obs_dict(
                     obs_dict["policy"], language_instruction
                 )
+                if args_cli.snapshot_dir and step % 120 == 0 and not done_mask[0]:
+                    for camera in camera_infos:
+                        rgb = policy_obs_dict[camera][0].cpu().numpy()
+                        filename = f"trial-{episodes_done:03d}-step-{step:04d}-{camera}.png"
+                        Image.fromarray(rgb).save(args_cli.snapshot_dir / filename)
+                step += 1
                 actions = policy.get_action(policy_obs_dict).to(env.device)
                 obs_dict, _, reset_terminated, reset_time_outs, _ = env.step(actions)
 

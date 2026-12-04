@@ -181,3 +181,16 @@ class CupStackingEnvCfg(SingleArmFrankaTaskEnvCfg):
                 choose_object_reference_forms(self.reference_weights),
             ],
         )
+
+
+@configclass
+class CupStackingBroaderPosesEnvCfg(CupStackingEnvCfg):
+    """Collection variant covering the public pick and place regions."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.scene.blue_cup.init_state.pos = (8.90, 6.48, 1.0)
+        self.scene.pink_cup.init_state.pos = (9.10, 6.48, 1.0)
+        # LeIsaac registers the cup-position reset first in domain_randomization above.
+        for bounds in self.events.domain_randomize_0.params["pose_ranges"].values():
+            bounds.update(x=(-0.10, 0.10), y=(-0.10, 0.10))

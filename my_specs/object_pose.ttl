@@ -1,0 +1,33 @@
+# Cup Stacking, STAR-Gen VB-POSE. The rectangles are the centres and
+# ±0.10 m reset offsets in eval/cup_stacking_eval.py, in environment metres.
+@prefix cp:   <http://taica.course/cp/ontology#> .
+@prefix spec: <http://taica.course/cp/spec/mine#> .
+
+spec:pose a cp:ObjectPoseAxis ;
+    cp:hasRequirement spec:pick, spec:place .
+
+spec:pick a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:blue_cup ;
+    cp:hasAreaConfiguration spec:blue_area ;
+    cp:minEpisodesPerCell 2 .
+
+spec:place a cp:ObjectPositionRequirement ;
+    cp:hasTaskObject spec:pink_cup ;
+    cp:hasAreaConfiguration spec:pink_area ;
+    cp:minEpisodesPerCell 2 .
+
+spec:blue_cup a cp:TaskObject ; cp:name "blue_cup" .
+spec:pink_cup a cp:TaskObject ; cp:name "pink_cup" .
+
+spec:blue_area a cp:AreaConfiguration ;
+    cp:areaXMin 8.80 ; cp:areaXMax 9.00 ;
+    cp:areaYMin 6.38 ; cp:areaYMax 6.58 ;
+    cp:hasCoverageGrid spec:blue_grid .
+
+spec:pink_area a cp:AreaConfiguration ;
+    cp:areaXMin 9.00 ; cp:areaXMax 9.20 ;
+    cp:areaYMin 6.38 ; cp:areaYMax 6.58 ;
+    cp:hasCoverageGrid spec:pink_grid .
+
+spec:blue_grid a cp:CoverageGrid ; cp:numCellW 2 ; cp:numCellH 2 .
+spec:pink_grid a cp:CoverageGrid ; cp:numCellW 2 ; cp:numCellH 2 .

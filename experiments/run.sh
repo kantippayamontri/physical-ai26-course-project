@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Example: bash experiments/run.sh baseline collect
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+run=${1:?Choose baseline or broader}
+stage=${2:-all}
+case "$run" in
+    baseline) task=HCIS-CupStacking-SingleArm-v0; seed=1701 ;;
+    broader) task=HCIS-CupStacking-BroaderPoses-SingleArm-v0; seed=1702 ;;
+    *) echo "Expected baseline or broader" >&2; exit 2 ;;
+esac
+if [[ $stage == all ]]; then
+    for stage in collect verify view train rollout compare; do
+        bash experiments/run.sh "$run" "$stage"
+    done
+    exit
+fi
+
+dataset="m1461023/cup-$run"
+store="stores/cup-$run"
+checkpoint="outputs/train/$run/checkpoints/last/pretrained_model"
+evidence="outputs/evidence/$run"
+mkdir -p "$evidence" outputs/logs
+export PYTHONUNBUFFERED=1
+if [[ $stage == collect || $stage == rollout ]]; then
+    if [[ -f outputs/setup/native-env.sh ]]; then source outputs/setup/native-env.sh; fi
+    source scripts/sim_env.sh
+    if [[ -d outputs/torch ]]; then export TORCH_HOME="$PWD/outputs/torch"; fi
+elif [[ -f outputs/setup/general-env.sh ]]; then
+    source outputs/setup/general-env.sh
+else
+    source .venv/bin/activate
+fi
+
+case "$stage" in
+    collect)
+        test ! -e "datasets/$dataset" || { echo "Dataset already exists: datasets/$dataset" >&2; exit 1; }
+        python scripts/datagen/generate.py --task "$task" --seed "$seed" --num_demos 48 --num_envs 3 \
+            --device cuda --enable_cameras --headless --record --use_lerobot_recorder \
+            --lerobot_dataset_repo_id "$dataset" 2>&1 | tee "outputs/logs/collect-$run.log"
+        grep -Fq "Completed all 48 episodes." "outputs/logs/collect-$run.log"
+        test -s "datasets/$dataset/meta/info.json"
+        ;;
+    verify|compare)
+        args=(--store "$store" --spec my_specs/object_pose.ttl --format text)
+        if [[ $stage == verify ]]; then
+            python experiments/check_demos.py "datasets/$dataset" > "$evidence/demo-quality.csv"
+            python scripts/store.py ingest --dataset "datasets/$dataset"
+        else
+            args+=(--rollout-log "$evidence/rollout.jsonl")
+        fi
+        result=$(mktemp "$evidence/$stage.XXXXXX")
+        status=0
+        python scripts/store.py "$stage" "${args[@]}" --json "$result" || status=$?
+        # The course tool returns 1 for a measured coverage shortfall as well as an error.
+        python - "$result" "$stage" "$status" <<'PY'
+import json, sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_text())
+checks = report["checks"]
+comparisons = report["comparisons"]
+assert checks and all(c["axes"] and not c["errors"] for c in checks), checks
+if sys.argv[2] == "compare":
+    assert len(comparisons) == 1 and comparisons[0]["runs"] == 24
+    assert comparisons[0]["aborted"] == 0 and not comparisons[0]["errors"]
+if int(sys.argv[3]):
+    assert int(sys.argv[3]) == 1 and any(c["violations"] for c in checks), report
+PY
+        mv "$result" "$evidence/$stage.json"
+        ;;
+    train)
+        test -s "$evidence/verify.json"
+        bash experiments/train.sh "$run"
+        ;;
+    rollout)
+        test -s "$checkpoint/model.safetensors"
+        log="outputs/logs/rollout-$run.log"
+        python scripts/rollout.py --task eval/cup_stacking_eval.py --policy_type lerobot-act \
+            --policy_checkpoint_path "$checkpoint" --seed 42 --eval_rounds 24 --num_envs 3 \
+            --enable_cameras --headless --device cuda --snapshot_dir "$evidence/snapshots" 2>&1 | tee "$log"
+        raw_log=$(sed -n 's/^.*\[rollout\] per-episode log: //p' "$log" | tail -1)
+        python - "$raw_log" "$checkpoint" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+header, *runs = map(json.loads, Path(sys.argv[1]).read_text().splitlines())
+assert header["checkpoint"] == sys.argv[2] and header["episode_length_s"] == 20 and header["seed"] == 42
+assert header["eval_sha256"] == hashlib.sha256(Path("eval/cup_stacking_eval.py").read_bytes()).hexdigest()
+assert [r["episode"] for r in runs] == list(range(24))
+assert all(r["status"] in ("succeeded", "failed") for r in runs)
+PY
+        cp "$raw_log" "$evidence/rollout.jsonl"
+        ;;
+    view)
+        lerobot-dataset-viz --repo-id "$dataset" --root "datasets/$dataset" --episode-index 0 \
+            --num-workers 0 --batch-size 8 --display-compressed-images --save 1 --output-dir "$evidence"
+        viewer=(rerun "$evidence/m1461023_cup-${run}_episode_0.rrd" --window-size 1400x900 --screenshot-to "$evidence/viewer.png")
+        if command -v xvfb-run >/dev/null; then
+            xvfb-run -a -s "-screen 0 1400x900x24" "${viewer[@]}"
+        else
+            "${viewer[@]}"
+        fi
+        ;;
+    *) echo "Expected collect, verify, train, rollout, compare, view, or all" >&2; exit 2 ;;
+esac
