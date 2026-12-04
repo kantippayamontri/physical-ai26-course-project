@@ -1,66 +1,83 @@
-# Cup Stacking from evaluation feedback
+# Learning to stack cups from evaluation feedback
 
 Kan Tippayamontri · m1461023 · individual Entry Level project
 
-The local branch is `entry/cup-stacking`. The experiment uses course commit `c167fd01ba2182773e3c1ebc9c0231b60b691536`, Isaac Lab `4df6560e187f2cc66685b41b21b259f4485d0c22`, Isaac Sim 5.1.0 and LeRobot 0.4.4. The public evaluation file is `eval/cup_stacking_eval.py`, SHA-256 `5e9afa822474f600885af7c8a79fa6d0b5988bf34450e8aca6e582d06f6b83cf`.
+The course repository is pinned at `c167fd01ba2182773e3c1ebc9c0231b60b691536`, Isaac Lab at `4df6560e187f2cc66685b41b21b259f4485d0c22`, Isaac Sim at 5.1.0 and LeRobot at 0.4.4. The experiment branch is `entry/cup-stacking`. The public task file is `eval/cup_stacking_eval.py`, SHA-256 `5e9afa822474f600885af7c8a79fa6d0b5988bf34450e8aca6e582d06f6b83cf`.
 
-## Current workstation restart point
+The local report is `../report.pdf`. Its submission archive is `../m1461023_cp.zip`. It contains only `report.pdf` at the ZIP root. Publication and institutional submission are separate from this local implementation.
 
-The NVIDIA 580.196.07 driver rendered the original demonstrations and both public evaluations. At 17:04 on December 4, the kernel logged a GPU System Processor timeout (Xid 119), followed by Xid 154 and a required GPU reset. Both CUDA and Vulkan then failed to start new work. The desktop shares the RTX 4090. The driver is installed and the owner can reboot after saving open work. The diagnostic is in `outputs/setup/gpu-driver580-timeout.log`.
+## Data and evaluation
 
-The original dataset, both trained ACT checkpoints and all 48 original-policy evaluations are complete. The broader dataset has a verified first part of 21 saved demonstrations from 33 completed attempts. Each camera decodes all 12,495 frames. One additional batch of three environments was interrupted. The first part and its log are in `datasets/m1461023/cup-broader-first` and `outputs/logs/collect-broader-first.log`. A byte-checked backup is in `outputs/collection-parts/seed1702`. The continuation initially failed during renderer startup, before creating a dataset.
+| Collection | Completed attempts | Saved episodes | Frames per camera | Public geometry ever / final | Verified pose cells |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 48 | 37 | 22,015 | 37 / 37 | 5/8 |
+| Broader | 42 | 26 | 15,470 | 26 / 25 | 6/8 |
 
-The six-page workstation report at `../report-progress.pdf` contains the two measured baseline policy results and the first broader coverage check. The experiment code used for the restart is revision `8be47554c89eeec62c827207b690f9e125ae8d9a`. To rebuild the progress version from the saved evidence, run the following from the repository root.
+The original seed was 1701. The broader collector completed 33 attempts at seed 1702 and nine at seed 1703. Two additional three-environment batches ended in GPU firmware timeouts, bringing the total initiated attempts to 48. Training uses only the successful saved episodes. The original broader recording parts and logs are preserved in `datasets/m1461023/cup-broader-{first,continuation}/` and `outputs/logs/collect-broader-{first,continuation}.log`. The LeRobot merge checked frame, episode and task alignment, both RGB cameras, joint states and actions at the boundaries. The original and merged datasets retain the course feature schema.
+
+The public evaluator uses seed 42, three parallel environments and the 20-second grading timeout. The original ACT models at 2,000 and 10,000 updates each scored 0/24, including 0/4 inside coverage and 0/20 beyond it. The broader dataset covers 12 of those same 24 original public starts. Both completed original rollout logs contain the public evaluator hash, per-episode factor values, instructions and outcomes. The camera-free diagnostics in `experiments/pilot/` are a separate earlier experiment.
+
+The trajectory models fit eight-action sequences from two wrist-camera cup centroids and the measured seventh joint angle. Training uses only demonstration images, state and actions. The leave-one-episode-out mean absolute arm errors were 0.0052 rad on the original set and 0.0109 rad on the broader set. Each training run loads its saved LeRobot checkpoint and processors and checks the opening actions. The course public score and this offline action metric are reported separately.
+
+A second offline check tests every ACT checkpoint on eight fixed frames from every episode in the other dataset. It applies the deployed image resize and checkpoint processors, selects the first action in a fresh chunk, and measures the seven-arm-joint MAE in radians and gripper-sign accuracy. The recorded observations, actions and source dataset differ from those used to fit that policy. Results are in `outputs/evidence/act-transfer.json`.
+
+## Reproduction
+
+Run commands from the repository root. On this workstation the general and simulator environments have native library settings in `outputs/setup/general-env.sh` and `outputs/setup/native-env.sh`. The runner uses them when present. It protects existing datasets and training directories. Run individual stages to continue an existing experiment.
+
+For a fresh recording, use the following with `run=baseline` and then `run=broader`. Each recorder uses the course scripted controller. The broader collector reproduces the 33 and nine completed attempts separately and merges them with LeRobot. Verification compares initial cup positions against `my_specs/object_pose.ttl`. The two-by-two grids require two accepted demonstrations per cell.
 
 ```bash
-outputs/report-tools/bin/python -c 'from pathlib import Path; import typst; typst.compile("experiments/final_report.typ", root=str(Path.cwd()), sys_inputs={"progress":"true"}, output="../report-progress.pdf")'
+run=baseline
+bash experiments/run.sh "$run" collect
+bash experiments/run.sh "$run" verify
+bash experiments/run.sh "$run" view
+bash experiments/run.sh "$run" train
+bash experiments/run.sh "$run" rollout
+bash experiments/run.sh "$run" compare
 ```
 
-After the reboot, run these commands from the repository root, in order. The broader collector validates the saved first part, records 15 new attempts at seed 1703 and merges both parts through LeRobot. A fresh checkout records the first 33 at seed 1702. Running stages sequentially limits concurrent GPU load.
+The 10,000-update ACT run resumes the saved 2,000-update model and AdamW optimizer. `CUP_TRAIN_DEVICE=cpu` selects the CPU for training. The original used CUDA and the broader run used CPU after the graphics-driver fault. Public rollouts require the Isaac Sim renderer.
 
 ```bash
-nvidia-smi --query-gpu=name,driver_version,pstate --format=csv,noheader
-bash experiments/run.sh broader collect
-bash experiments/run.sh broader verify
-bash experiments/run.sh broader view
-bash experiments/run.sh broader train
-bash experiments/run.sh broader rollout
-bash experiments/run.sh broader compare
-bash experiments/run.sh broader train 10000
-bash experiments/run.sh broader rollout 10000
-bash experiments/run.sh broader compare 10000
+bash experiments/run.sh "$run" train 10000
+bash experiments/run.sh "$run" rollout 10000
+bash experiments/run.sh "$run" compare 10000
+
+bash experiments/run.sh "$run" train trajectory
+bash experiments/run.sh "$run" rollout trajectory
+bash experiments/run.sh "$run" compare trajectory
 ```
 
-## Reproduce and inspect the experiment
+The public runner accepts `lerobot-act` and the local `lerobot-cuptrajectory` plugin. RGB, measured joints and the eight action values follow the course contract. To reproduce the count of original-policy starts covered by the broader data, run the official comparison below. This operation measures coverage on already observed test starts.
 
-The original collection uses the supplied state machine, seed 1701, three environments and 48 attempts. The broader environment changes the cup-start regions and retains the controller, 11 cm separation, camera poses, lighting and language distribution. Each course verification grid requires two saved starts in each of four cells per cup. `my_specs/object_pose.ttl` defines the public centimetre-scale bounds. Earlier camera-free diagnostics are in `experiments/pilot/`.
+```bash
+source outputs/setup/general-env.sh
+python scripts/store.py compare --store stores/cup-broader --spec my_specs/object_pose.ttl \
+    --rollout-log outputs/evidence/baseline/rollout.jsonl --no-save --no-figures --format text \
+    --json outputs/evidence/broader/original-public-starts.json
+```
 
-For a fresh original run, use `bash experiments/run.sh baseline all` followed by `bash experiments/run.sh baseline all 10000`. On this workstation those stages have already completed. The runner protects existing datasets and training outputs. Check a stopped stage against its log before continuing. The 10,000-update training resumes the 2,000-update checkpoint, including the optimizer state.
+## Evidence and report
 
-| Evidence | Location |
+| Artifact | Local location |
 | --- | --- |
-| Recorded LeRobot datasets, both 640 × 480 RGB streams and robot states | `datasets/m1461023/` |
-| Dataset checks, measured cup deltas and viewer recording | `outputs/evidence/<dataset>/verify.json`, `demo-quality.csv`, `viewer.png` and `.rrd` |
-| Official object-pose heatmaps | `stores/cup-<dataset>/figures/` |
-| Training configuration, weights and optimizer state | `outputs/train/<run>/checkpoints/` |
-| Public rollouts, actual frames and coverage comparisons | `outputs/evidence/<run>/rollout.jsonl`, `snapshots/`, `compare.json` |
-| Logs and local artifact revisions | `outputs/logs/`, `outputs/revisions/` |
+| Versioned LeRobot datasets | `datasets/m1461023/cup-baseline/`, `datasets/m1461023/cup-broader/` |
+| Verification results and per-episode geometry | `outputs/evidence/<dataset>/verify.json`, `demo-quality.csv` |
+| Course heatmaps | `stores/cup-<dataset>/figures/` |
+| Native viewer and actual RGB frames | `outputs/evidence/baseline/viewer.png`, `.rrd`, `demo-*.png` |
+| Training configurations, losses and weights | `outputs/logs/train-<run>.log`, `outputs/train/<run>/checkpoints/` |
+| Public evaluations | `outputs/evidence/<run>/rollout.jsonl`, `compare.json`, `snapshots/` |
+| Clonable local artifact repositories | `outputs/revisions/*.git`, `outputs/evidence/revisions.json` |
 
-Both original checkpoints scored 0/24 at seed 42, including 0/4 inside the original pose coverage and 0/20 beyond it. The original collection met 5/8 cell requirements. The first broader part meets 6/8, with 21/21 demonstrations reaching the strict goal and 20/21 ending there. The ACT loss fell from 0.696 at update 25 to 0.086 at 2,000 and 0.045 at 10,000. The camera-free pilots and the collected demonstrations are separate measurements from the learned-policy results.
+The manifest records each finished checkpoint and whether an official public comparison exists. Some runs may have a trained checkpoint and no public rollout. On two boots the RTX 4090, using the open NVIDIA 580.196.07 kernel module, logged a GSP RPC timeout (Xid 119) and requested a GPU reset. The kernel evidence is in `outputs/setup/gpu-driver580-timeout.log` and `outputs/setup/gpu-second-timeout.log`. Both camera collections and both original ACT public evaluations are preserved.
 
-The general and simulator environments are separate, with local system-library paths in `outputs/setup/general-env.sh` and `outputs/setup/native-env.sh`. With all four policies evaluated, build the figures and record artifact revisions from the repository root.
+Build the figures, snapshot the finished artifacts, compile the report and check the local ZIP. On this workstation Typst is installed in the separate report environment. The packaging check verifies page count, the seven sections in order, identity, ZIP contents and the embedded PDF bytes.
 
 ```bash
 source outputs/setup/general-env.sh
 python experiments/report_figures.py
+CUDA_VISIBLE_DEVICES="" python experiments/check_transfer.py
 python experiments/snapshot_artifacts.py
-outputs/report-tools/bin/python -c 'from pathlib import Path; import typst; typst.compile("experiments/final_report.typ", root=str(Path.cwd()), output="../report.pdf")'
+outputs/report-tools/bin/python experiments/package_report.py
 ```
-
-After adding the observed broader rollout findings and completing the report, package the PDF from the repository root.
-
-```bash
-python -c 'from zipfile import ZIP_DEFLATED, ZipFile; z = ZipFile("../m1461023_cp.zip", "w", ZIP_DEFLATED); z.write("../report.pdf", "report.pdf"); z.close()'
-```
-
-The assignment package uses the individual student ID and contains `report.pdf` at its root. Public GitHub and Hugging Face resources require a later publication step. The local outputs include camera footage, checkpoints and evaluation evidence for that step.

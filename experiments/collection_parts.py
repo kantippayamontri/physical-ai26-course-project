@@ -47,7 +47,7 @@ def merge_broader():
     if target.exists():
         raise FileExistsError(target)
     parts = []
-    for label, attempts in [("first", 33), ("continuation", 15)]:
+    for label, attempts in [("first", 33), ("continuation", 9)]:
         name = f"{repo}-{label}"
         root = Path("datasets") / name
         check_recording(root, Path(f"outputs/logs/collect-broader-{label}.log"), attempts)

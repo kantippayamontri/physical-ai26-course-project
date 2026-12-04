@@ -72,6 +72,7 @@ from isaaclab.app import AppLauncher
 POLICY_TYPES = [
     "lerobot-diffusion",
     "lerobot-act",
+    "lerobot-cuptrajectory",
     "lerobot-smolvla",
     "lerobot-pi0",
     "lerobot-pi05",
@@ -343,6 +344,8 @@ class LeRobotSyncPolicy:
         # inference-side LeRobot doesn't accept. Safe because these flags
         # never affect inference. See _patch_lerobot_config above.
         _patch_lerobot_config(pretrained_name_or_path)
+        if policy_type == "cuptrajectory":
+            import cup_trajectory  # noqa: F401  Registers the local LeRobot policy.
         policy_class = get_policy_class(policy_type)
         self.policy = policy_class.from_pretrained(pretrained_name_or_path, local_files_only=True)
         self.policy.to(device)

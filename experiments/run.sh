@@ -5,13 +5,17 @@ cd "$(dirname "$0")/.."
 
 run=${1:?Choose baseline or broader}
 stage=${2:-all}
-updates=${3:-2000}
-case "$updates" in
+variant=${3:-2000}
+policy_type=lerobot-act
+case "$variant" in
     2000) policy="$run"; stages=(collect verify view train rollout compare) ;;
-    10000) policy="$run-10k"; stages=(train rollout compare)
-        case "$stage" in all|train|rollout|compare) ;; *) echo "Collection and verification belong to the dataset run" >&2; exit 2 ;; esac ;;
-    *) echo "Choose 2000 or 10000 updates" >&2; exit 2 ;;
+    10000) policy="$run-10k"; stages=(train rollout compare) ;;
+    trajectory) policy="$run-trajectory"; policy_type=lerobot-cuptrajectory; stages=(train rollout compare) ;;
+    *) echo "Choose 2000, 10000, or trajectory" >&2; exit 2 ;;
 esac
+if [[ $variant != 2000 ]]; then
+    case "$stage" in all|train|rollout|compare) ;; *) echo "Collection and verification belong to the dataset run" >&2; exit 2 ;; esac
+fi
 case "$run" in
     baseline) task=HCIS-CupStacking-SingleArm-v0; seed=1701 ;;
     broader) task=HCIS-CupStacking-BroaderPoses-SingleArm-v0; seed=1702 ;;
@@ -19,7 +23,7 @@ case "$run" in
 esac
 if [[ $stage == all ]]; then
     for stage in "${stages[@]}"; do
-        bash experiments/run.sh "$run" "$stage" "$updates"
+        bash experiments/run.sh "$run" "$stage" "$variant"
     done
     exit
 fi
@@ -54,7 +58,7 @@ case "$stage" in
             python experiments/collection_parts.py check "datasets/$dataset" "outputs/logs/collect-$run.log" 48
         else
             for part in first continuation; do
-                if [[ $part == first ]]; then part_seed=1702; attempts=33; else part_seed=1703; attempts=15; fi
+                if [[ $part == first ]]; then part_seed=1702; attempts=33; else part_seed=1703; attempts=9; fi
                 part_dataset="$dataset-$part"
                 part_log="outputs/logs/collect-broader-$part.log"
                 if [[ ! -e "datasets/$part_dataset" ]]; then record "$part_seed" "$attempts" "$part_dataset" "$part_log"; fi
@@ -64,7 +68,7 @@ case "$stage" in
         fi
         ;;
     merge)
-        [[ $run == broader && $updates == 2000 ]]
+        [[ $run == broader && $variant == 2000 ]]
         python experiments/collection_parts.py merge
         ;;
     verify|compare)
@@ -74,7 +78,7 @@ case "$stage" in
             python scripts/store.py ingest --dataset "datasets/$dataset"
         else
             args+=(--rollout-log "$evidence/rollout.jsonl")
-            if [[ $updates == 10000 ]]; then args+=(--no-save --no-figures); fi
+            if [[ $variant != 2000 ]]; then args+=(--no-save --no-figures); fi
         fi
         result=$(mktemp "$evidence/$stage.XXXXXX")
         status=0
@@ -99,12 +103,16 @@ PY
         ;;
     train)
         test -s "outputs/evidence/$run/verify.json"
-        bash experiments/train.sh "$run" "$updates"
+        if [[ $variant == trajectory ]]; then
+            CUDA_VISIBLE_DEVICES="" python -m experiments.train_trajectory "$dataset" "$checkpoint" 2>&1 | tee "outputs/logs/train-$policy.log"
+        else
+            bash experiments/train.sh "$run" "$variant"
+        fi
         ;;
     rollout)
         test -s "$checkpoint/model.safetensors"
         log="outputs/logs/rollout-$policy.log"
-        python scripts/rollout.py --task eval/cup_stacking_eval.py --policy_type lerobot-act \
+        python scripts/rollout.py --task eval/cup_stacking_eval.py --policy_type "$policy_type" \
             --policy_checkpoint_path "$checkpoint" --seed 42 --eval_rounds 24 --num_envs 3 \
             --enable_cameras --headless --device cuda --snapshot_dir "$evidence/snapshots" 2>&1 | tee "$log"
         raw_log=$(sed -n 's/^.*\[rollout\] per-episode log: //p' "$log" | tail -1)
