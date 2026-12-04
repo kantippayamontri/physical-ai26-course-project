@@ -35,7 +35,7 @@
 #let policies = (("baseline", "baseline-act", "Original ACT · 2k"), ("broader", "broader-act", "Broader ACT · 2k"), ("baseline-10k", "baseline-10k-act", "Original ACT · 10k"), ("broader-10k", "broader-10k-act", "Broader ACT · 10k"), ("baseline-trajectory", "baseline-trajectory", "Original regression"), ("broader-trajectory", "broader-trajectory", "Broader regression"))
 #let trained = policies.filter(p => p.at(1) in revisions)
 #let graded = trained.filter(p => revisions.at(p.at(1)).evaluated)
-#let pending = trained.filter(p => not revisions.at(p.at(1)).evaluated)
+#assert(graded.len() == policies.len(), message: "This report cites six public evaluations. Refresh the revisions manifest after all six comparisons.")
 #let top-score = calc.max(..graded.map(p => comparison(p.at(0)).successes))
 #let leaders = graded.filter(p => comparison(p.at(0)).successes == top-score)
 #let added-starts = json(evid("broader", "original-public-starts.json")).comparisons.first().runs_in_distribution
@@ -61,7 +61,7 @@ Kan Tippayamontri · Student ID m1461023
 
 A simulated Franka arm must pick up a blue cup and place it on a pink cup in the course kitchen. The public evaluator declares success the first time the centres are within 2 cm along each horizontal axis and the blue centre is 8–10 cm higher. A trial times out after 20 seconds.
 
-The experiment asks whether widening the starting positions represented in demonstrations improves spatial coverage and learned control. The original ACT model missed grasp targets. A second data collection and a model that reads cup locations directly from wrist-camera pixels test two possible explanations.
+The original Action Chunking Transformer (ACT) missed its grasps. A second collection widened the range of starting positions, and a trajectory model used the wrist camera to locate both cups. The trajectory model stacked 5/24 cups when trained on the original collection and 19/24 when trained on the broader one. All four ACT checkpoints scored 0/24.
 
 = Data Collection
 
@@ -125,37 +125,46 @@ In the broader recordings, the upper-left blue cell and lower-left pink cell eac
 
 Original ACT loss fell from 0.696 in the first window to 0.086 at 2,000 updates and 0.045 at 10,000. Those budgets correspond to 1.09 and 5.45 passes through the original frames. #if "broader" in losses [Broader ACT loss fell from #losses.broader.first to #losses.broader.at_2k at 2,000 updates, the equivalent of 1.55 passes through its frames. #if losses.broader.updates == 10000 [It reached #losses.broader.last at 10,000 updates.]]
 
-Each evaluated policy ran 24 trials on the unchanged public task with seed 42, three parallel environments and the graded 20-second timeout. “Inside” requires both cups’ starting positions to lie in cells passing that model’s training-set threshold. All other trials are “beyond.”
+All six models completed 24 trials on the unchanged public task, for 144 trials in total. Each run used seed 42, three parallel environments and the graded 20-second timeout. “Inside” requires both cups’ starting positions to lie in cells passing that model’s training-set threshold. All other trials are “beyond.”
 
 #table(columns: (1.3fr, 1.1fr, 1.05fr, 1.05fr),
   table.header([*Policy*], [*All public trials*], [*Inside coverage*], [*Beyond coverage*]),
   ..graded.map(eval-row).flatten())
-#cap[*Table 2.* Successes over trials from the course comparator. An empty group has an undefined rate.]
-Both original ACT checkpoints encountered identical positions, lighting and task texts on all 24 trials. Neither stacked the cups on any of the four covered starts or the 20 beyond coverage. The lower imitation loss did not yield better public success.
-#if pending.len() > 0 [A repeated GPU firmware timeout prevented further public rollouts on this workstation. Public success rates remain unknown for #pending.map(p => p.at(2)).join(", ").]
+#cap[*Table 2.* Success counts and rates from the course comparator. It classifies the starting positions against each model’s own training set.]
+All four ACT checkpoints encountered identical cup positions, lighting and instructions on all 24 trials. Widening the collection moved eight starts into verified coverage. Every ACT checkpoint still timed out on all 24 trials. Neither the expanded coverage nor the fivefold training budget yielded a successful ACT rollout.
 
-#sub[Prediction on held-out demonstrations]
-#table(columns: (1fr, 1.1fr, 1.25fr, 1.25fr),
-  table.header([*Training set*], [*Both cups detected*], [*Mean trajectory MAE (rad)*], [*Regression MAE (rad)*]),
-  ..diagnostic("baseline", "Original"), ..diagnostic("broader", "Broader"))
-#cap[*Table 3.* For each held-out episode, both predictors fit only the other demonstrations. Error is averaged over seven arm joints and 595 times. The regression model has a closed-form fit.]
-Wrist-image coordinates and joint angle reduce held-out action error for both collections. The broader starts produce more varied trajectories. These errors measure prediction on recordings. Table 2 measures execution in the simulator.
+The broader trajectory model succeeded in 9/10 covered trials and 10/14 beyond coverage. The original trajectory model succeeded in 1/5 and 4/19, respectively. Only the first three starts had identical cup positions, lighting and instructions between the two trajectory runs. An early reset after success changes which conditions the simulator draws later, even with the same seed.
 
 #pagebreak()
-#sub[What happened during a failed grasp?]
+#sub[One public start, two different outcomes]
 #grid(columns: (1fr, 1fr, 1fr), gutter: 4pt,
   frame("baseline", "trial-000-step-0000-front"), frame("baseline", "trial-000-step-0360-wrist"),
   frame("baseline", "trial-000-last-observed-front"))
 #cap[*Figure 5.* Original ACT at 2,000 updates, trial 0. The front view shows the start. At six seconds the wrist view shows the blue cup beside the fingers. The final front observation shows the cups separated before timeout.]
 
-The first three original-policy trials all placed the blue cup in the lower-right cell, which had only one demonstration. All three timed out. This observation informed the second collection while the remaining original trials continued.
+The first three original-policy trials all placed the blue cup in the lower-right cell, which had only one original demonstration. All three timed out. In an opening front demonstration image, resizing for ACT reduced the blue and pink cups to about five and four pixels across. The missed pickups motivated a second collection and a model using full-resolution wrist images.
 
 #grid(columns: (1fr, 1fr, 1fr), gutter: 4pt,
-  frame("baseline-10k", "trial-000-step-0000-wrist"), frame("baseline-10k", "trial-000-step-0120-wrist"),
-  frame("baseline-10k", "trial-000-last-observed-front"))
-#cap[*Figure 6.* Original ACT at 10,000 updates, same public start. The opening wrist view faces the wall, the view at two seconds shows the cups, and the final front image shows the gripper above the still-separated targets.]
+  frame("broader-trajectory", "trial-000-step-0120-wrist"), frame("broader-trajectory", "trial-000-step-0360-front"),
+  frame("broader-trajectory", "trial-000-last-observed-wrist"))
+#cap[*Figure 6.* Broader trajectory regression, trial 0. The wrist sees two separated cups at two seconds. The front view shows the blue cup lifted at six seconds. In the final wrist observation it overlaps the pink cup. The evaluator recorded a successful stack.]
 
-In the opening front demonstration image, resizing reduces the visible blue and pink regions to approximately five and four pixels wide. A small image-space error can affect grasp alignment. This motivated using the full-resolution wrist image for the regression model.
+The blue cup in trial 0 started at (8.923, 6.382) m. Its cell had one original demonstration and eight broader ones. On the three matched opening trials, the same regression architecture trained on the original data timed out three times. Trained on the broader data, it stacked all three cups.
+
+#sub[Where did the trajectory model still fail?]
+#grid(columns: (1fr, 1fr, 1fr), gutter: 4pt,
+  frame("broader-trajectory", "trial-008-step-0360-front"), frame("broader-trajectory", "trial-008-step-0480-wrist"),
+  frame("broader-trajectory", "trial-008-last-observed-wrist"))
+#cap[*Figure 7.* Broader trajectory regression, trial 8. The arm lifts the blue cup. From the wrist the cups partly overlap at eight seconds, but the final view shows the blue cup tilted beside the pink one. This trial timed out.]
+The pink cup began at (9.018, 6.443) m in a cell with one broader demonstration. Once the trajectory model commits to a path, it cannot use the wrist view to adjust the placement.
+
+#pagebreak()
+#sub[Prediction on held-out demonstrations]
+#table(columns: (1fr, 1.1fr, 1.25fr, 1.25fr),
+  table.header([*Training set*], [*Both cups detected*], [*Mean trajectory MAE (rad)*], [*Regression MAE (rad)*]),
+  ..diagnostic("baseline", "Original"), ..diagnostic("broader", "Broader"))
+#cap[*Table 3.* For each held-out episode, both predictors fit only the other demonstrations. Error is averaged over seven arm joints and 595 times. The regression model has a closed-form fit.]
+Wrist-image coordinates and joint angle reduce held-out action error for both collections. The broader starts produce more varied trajectories. Table 2 measures the consequences when the robot executes the predicted actions.
 
 #sub[Does ACT predict actions on the other collection?]
 #table(columns: (1.2fr, 1fr, 1fr, 1.2fr),
@@ -164,29 +173,29 @@ In the opening front demonstration image, resizing reduces the visible blue and 
 #cap[*Table 4.* Each checkpoint sees eight frames per episode from the other dataset. The test takes the first action from a fresh chunk at frames 0, 120, 237, 259, 340, 475, 530 and 594. It uses the deployed image resize, checkpoint processors and unnormalized joint targets.]
 On the broader holdout, extending original ACT training lowered arm error from 0.0249 to 0.0236 rad, while gripper agreement fell from 207/208 to 205/208. #if "broader-10k" in transfer [
   On the original holdout, extending broader ACT training reduced arm error from 0.0112 to 0.0102 rad. Both checkpoints matched all 296 gripper commands.
-] else [Broader ACT at 2,000 updates reproduced all 296 sampled original gripper signs.] The holdout differs between training distributions. Live trials are needed to rank their stacking performance.
+] else [Broader ACT at 2,000 updates reproduced all 296 sampled original gripper signs.] These recorded frames follow a demonstration. In live trials the robot’s own actions determine its next observation. The lower held-out errors did not translate into an ACT stacking success.
 
 #sub[How reliable are the demonstrations?]
 All 63 saved demonstrations reached the public geometry at least once. One broader demonstration illustrates the difference between reaching and maintaining the stack. Episode 16 first qualified at frame 508 and last qualified at frame 582. At frame 594 the horizontal offsets were +24.0 mm and −24.9 mm, outside the 20 mm tolerance, despite a vertical offset of 90.0 mm. The recorder’s looser horizontal acceptance test retained the episode. The public evaluator would have ended at its first qualifying step.
 
-#pagebreak()
 = Discussion
 
 Widening the reset increased the number of covered public starts from 4 to #added-starts out of 24. The heatmaps also show that a small cluster can pass all four cells simply by crossing both midlines. Reporting within-cell spread and counting combinations of blue and pink positions would make the coverage test more informative.
 
-The broader collection saved 26 demonstrations compared with 37 original demonstrations. The success filter, different seeds and different sample counts limit what can be attributed to starting-position diversity alone. #if not graded.any(p => p.at(0).starts-with("broader")) [The public success difference between the two training distributions remains unmeasured.]
+The broader collection retained 26 of 42 completed attempts (61.9%). The original retained 37 of 48 (77.1%). The sets differ in size, collection seed and which attempts passed the filter. Equal-sized collections across several seeds would isolate the effect of broadening the reset more cleanly.
 
-The original ACT failures inside the covered region show that data coverage alone did not ensure accurate pickup. The trajectory model uses the known colours and aligned timing to reduce the amount it must learn from a small dataset. Its open-loop execution cannot correct a slip after grasp. A direct follow-up would collect repeated examples in the two underfilled cells and use wrist feedback during pickup. Independent training seeds would help separate seed variation from the effect of expanding the reset region.
+The trajectory model uses known colours and aligned timings to learn a path from a small dataset. One broader trajectory trial still failed inside coverage. The verifier checks the starting poses, while the tilted placement in Figure 7 shows an error that develops later. A direct follow-up would collect repeated examples in the two underfilled cells and use a second wrist observation to correct the placement before release.
 
 Both collections sampled lamp intensities from 4,500 to 5,500 and colour temperatures from 5,300 to 5,900 K. Public conditions span 2,500–8,000 and 3,000–6,500 K. The 24 public trials per policy quantify this particular evaluation seed. Private-test results remain unknown.
 
+#pagebreak()
 = Work Distribution
 
 Kan Tippayamontri (m1461023) is the sole student contributor and holds 100% of the student responsibility for this individual project. The work covers collection, verification, policy training, evaluation, interpretation and reporting. Codex assisted with implementation, running the local experiments and drafting the report.
 
 = Resources
 
-The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. The simulator ran on a GeForce RTX 4090 with driver 580.196.07. Original ACT training used CUDA. Broader ACT training used a Ryzen 7 8700G CPU. Local dataset IDs are `m1461023/cup-baseline` and `m1461023/cup-broader`. Model and dataset repositories are clonable from `outputs/revisions/`. The individual source branch is `entry/cup-stacking`.
+The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. All public evaluations ran on the same GeForce RTX 4090 with driver 580.196.07. The original ACT evaluations used the open kernel module. The follow-up evaluations used the proprietary module with GSP firmware disabled after two collection timeouts. Original ACT training used CUDA. Broader ACT training used a Ryzen 7 8700G CPU. Local dataset IDs are `m1461023/cup-baseline` and `m1461023/cup-broader`. Model and dataset repositories are clonable from `outputs/revisions/`. The individual source branch is `entry/cup-stacking`.
 
 #table(columns: (1.12fr, 2fr),
   table.header([*Local resource*], [*Git revision*]),
@@ -195,7 +204,7 @@ The course stack uses Isaac Sim 5.1.0, Isaac Lab v2.3.2 and LeRobot 0.4.4. The s
   ..trained.map(p => revrow(p.at(1), p.at(2))).flatten())
 #cap[*Table 5.* Local revisions preserve the exact model files, processors, recordings and code. Public Hugging Face and GitHub links for the individual project are pending publication.]
 
-#if top-score == 0 [The highest measured public score is 0/24. Original ACT at 2,000 updates is the reference checkpoint among tied models.] else [The highest measured public score is #top-score/24, achieved by #leaders.map(p => p.at(2)).join(", ").]
+The highest measured public score is #top-score/24, achieved by #leaders.map(p => p.at(2)).join(", "). The checkpoint and its processors are in `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`.
 The local reproduction guide is `experiments/README.md`. The course evaluator has SHA-256
 #text(font: "DejaVu Sans Mono", size: 7pt)[5e9afa822474f600885af7c8a79fa6d0b5988bf34450e8aca6e582d06f6b83cf].
 

@@ -15,7 +15,16 @@ The local report is `../report.pdf`. Its submission archive is `../m1461023_cp.z
 
 The original seed was 1701. The broader collector completed 33 attempts at seed 1702 and nine at seed 1703. Two additional three-environment batches ended in GPU firmware timeouts, bringing the total initiated attempts to 48. Training uses only the successful saved episodes. The original broader recording parts and logs are preserved in `datasets/m1461023/cup-broader-{first,continuation}/` and `outputs/logs/collect-broader-{first,continuation}.log`. The LeRobot merge checked frame, episode and task alignment, both RGB cameras, joint states and actions at the boundaries. The original and merged datasets retain the course feature schema.
 
-The public evaluator uses seed 42, three parallel environments and the 20-second grading timeout. The original ACT models at 2,000 and 10,000 updates each scored 0/24, including 0/4 inside coverage and 0/20 beyond it. The broader dataset covers 12 of those same 24 original public starts. Both completed original rollout logs contain the public evaluator hash, per-episode factor values, instructions and outcomes. The camera-free diagnostics in `experiments/pilot/` are a separate earlier experiment.
+The public evaluator uses seed 42, three parallel environments and a 20-second timeout. All four ACT checkpoints encountered the same 24 starting conditions. The original dataset covers four of those starts and the broader dataset covers 12. A success resets its environment early, so a shared seed can produce different later starts across policies. Each raw rollout log records the public evaluator hash, cup positions, lighting, instruction and outcome. The earlier camera-free experiment is in `experiments/pilot/`.
+
+| Policy | All public trials | Inside pose coverage | Beyond pose coverage |
+| --- | ---: | ---: | ---: |
+| Original ACT, 2,000 and 10,000 updates (each) | 0/24 | 0/4 | 0/20 |
+| Broader ACT, 2,000 and 10,000 updates (each) | 0/24 | 0/12 | 0/12 |
+| Original trajectory regression | 5/24 | 1/5 | 4/19 |
+| Broader trajectory regression | 19/24 | 9/10 | 10/14 |
+
+All six evaluations finished, for 144 logged trials. The two trajectory runs had three starts with identical cup positions, lighting and instructions. On those three, the original-data model timed out and the broader-data model stacked the cups each time. The report shows the matched first trial and a failed placement from the broader-data model.
 
 The trajectory models use the two cup centroids in the wrist image and the measured seventh joint angle to predict 595 steps. Each step has seven arm joint targets and one gripper command. Training uses only demonstration images, state and actions. The leave-one-episode-out mean absolute arm errors were 0.0052 rad on the original set and 0.0109 rad on the broader set. Each training run loads its saved LeRobot checkpoint and processors and checks the opening actions. The course public score and this offline action metric are reported separately.
 
@@ -49,7 +58,7 @@ bash experiments/run.sh "$run" rollout trajectory
 bash experiments/run.sh "$run" compare trajectory
 ```
 
-The public runner accepts `lerobot-act` and the local `lerobot-cuptrajectory` plugin. RGB, measured joints and the eight action values follow the course contract. To reproduce the count of original-policy starts covered by the broader data, run the official comparison below. This operation measures coverage on already observed test starts.
+The best public checkpoint is `outputs/train/broader-trajectory/checkpoints/last/pretrained_model/`, with local model revision `627efcd39903e37830dbee2975352e534cfee31b`. The public runner loads its `lerobot-cuptrajectory` implementation from `scripts/cup_trajectory.py`. To reproduce its score, run `bash experiments/run.sh broader rollout trajectory` followed by `bash experiments/run.sh broader compare trajectory`. The following course command checks how many original ACT starts are covered by the broader dataset.
 
 ```bash
 source outputs/setup/general-env.sh
@@ -70,7 +79,7 @@ python scripts/store.py compare --store stores/cup-broader --spec my_specs/objec
 | Public evaluations | `outputs/evidence/<run>/rollout.jsonl`, `compare.json`, `snapshots/` |
 | Clonable local artifact repositories | `outputs/revisions/*.git`, `outputs/evidence/revisions.json` |
 
-The manifest records each finished checkpoint and whether an official public comparison exists. Some runs may have a trained checkpoint and no public rollout. On two boots the RTX 4090, using the open NVIDIA 580.196.07 kernel module, logged a GSP RPC timeout (Xid 119) and requested a GPU reset. The kernel evidence is in `outputs/setup/gpu-driver580-timeout.log` and `outputs/setup/gpu-second-timeout.log`. Both camera collections and both original ACT public evaluations are preserved.
+The revisions manifest records both datasets and all six evaluated checkpoints. On two boots the RTX 4090 with the open NVIDIA 580.196.07 kernel module logged a GSP RPC timeout (Xid 119) during collection. The four follow-up evaluations completed with the proprietary module at the same version and GSP firmware disabled. The earlier kernel evidence is in `outputs/setup/gpu-driver580-timeout.log` and `outputs/setup/gpu-second-timeout.log`. The follow-up run log and driver check are in `outputs/setup/public-after-driver.log` and `outputs/setup/gpu-proprietary-public.log`.
 
 Build the figures, snapshot the finished artifacts, compile the report and check the local ZIP. On this workstation Typst is installed in the separate report environment. The packaging check verifies page count, the seven sections in order, identity, ZIP contents and the embedded PDF bytes.
 
