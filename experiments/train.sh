@@ -4,11 +4,22 @@ set -euo pipefail
 
 run=${1:?Usage: bash experiments/train.sh baseline or broader}
 case "$run" in baseline|broader) ;; *) exit 2 ;; esac
+updates=${2:-2000}
+mkdir -p outputs/logs
+if [[ $updates == 10000 ]]; then
+    source_config="outputs/train/$run/checkpoints/002000/pretrained_model/train_config.json"
+    target="outputs/train/$run-10k"
+    test -s "$source_config" && test ! -e "$target" || { echo "Check $source_config and $target before resuming" >&2; exit 1; }
+    lerobot-train --config_path="$source_config" --resume=true --steps=10000 --save_freq=10000 \
+        --job_name="cup-$run-10k" --output_dir="$target" --wandb.enable=false --policy.push_to_hub=false \
+        2>&1 | tee "outputs/logs/train-$run-10k.log"
+    exit
+fi
+[[ $updates == 2000 ]] || { echo "Choose 2000 or 10000 updates" >&2; exit 2; }
 dataset="m1461023/cup-$run"
 features='{"observation.state":{"type":"STATE","shape":[9]},"observation.images.front":{"type":"VISUAL","shape":[3,120,160]},"observation.images.wrist":{"type":"VISUAL","shape":[3,120,160]}}'
 resize='{"resize":{"weight":1.0,"type":"Resize","kwargs":{"size":[120,160],"antialias":false}}}'
 
-mkdir -p outputs/logs
 lerobot-train \
     --dataset.repo_id="$dataset" --dataset.root="datasets/$dataset" \
     --dataset.image_transforms.enable=true --dataset.image_transforms.tfs="$resize" \

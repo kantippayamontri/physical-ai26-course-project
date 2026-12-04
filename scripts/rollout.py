@@ -633,7 +633,8 @@ def main():
     controller = Controller()
     controller.reset()
 
-    setup_dual_viewports()
+    if not args_cli.headless:
+        setup_dual_viewports()
 
     if args_cli.snapshot_dir:
         from PIL import Image

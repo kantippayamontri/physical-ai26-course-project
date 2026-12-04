@@ -11,30 +11,36 @@ from lerobot.utils.utils import format_big_number
 from torchvision.transforms.functional import to_pil_image
 
 
-def loss_series(run):
+def loss_series(run, initial_step=0):
     config = json.loads(Path(f"outputs/train/{run}/checkpoints/last/pretrained_model/train_config.json").read_text())
     log = Path(f"outputs/logs/train-{run}.log").read_text()
     samples = re.findall(r"\bstep:(\S+)\s+smpl:[^\n]*?\bloss:([\d.]+)", log)
-    steps = list(range(config["log_freq"], config["steps"] + 1, config["log_freq"]))
+    steps = list(range(initial_step + config["log_freq"], config["steps"] + 1, config["log_freq"]))
     if [label for label, _ in samples] != [format_big_number(n) for n in steps]:
         raise ValueError(f"{run}: incomplete or out-of-order training log")
     return steps, [float(loss) for _, loss in samples]
 
 
-def plot_losses():
+def plot_losses(runs=("baseline", "broader"), output="outputs/evidence/training-loss.png"):
     fig, ax = plt.subplots(figsize=(7.0, 2.8), layout="constrained")
     for run, label, color, style in [
         ("baseline", "Original positions", "#345985", "-"),
         ("broader", "Broader positions", "#b25328", "--"),
     ]:
-        steps, losses = loss_series(run)
+        if run not in runs:
+            continue
+        first_steps, first_losses = loss_series(run)
+        later_steps, later_losses = loss_series(run + "-10k", initial_step=first_steps[-1])
+        steps, losses = first_steps + later_steps, first_losses + later_losses
         ax.plot(steps, losses, color=color, linestyle=style, linewidth=1.7, label=label)
-        print(f"{run}: {len(steps)} averages, first {losses[0]:.3f}, last {losses[-1]:.3f}")
+        ax.scatter([first_steps[-1], steps[-1]], [first_losses[-1], losses[-1]], s=18, color=color)
+        print(f"{run}: {len(steps)} averages, first {losses[0]:.3f}, at 2k {first_losses[-1]:.3f}, at 10k {losses[-1]:.3f}")
+    ax.axvline(first_steps[-1], color="#808d94", linewidth=0.8, linestyle=":")
     ax.set(xlabel="Optimizer update", ylabel="Mean masked L1 loss", xlim=(0, max(steps)), ylim=(0, None))
     ax.spines[["top", "right"]].set_visible(False)
     ax.grid(axis="y", color="#d9dee2", linewidth=0.6)
     ax.legend(frameon=False)
-    fig.savefig("outputs/evidence/training-loss.png", dpi=180)
+    fig.savefig(output, dpi=180)
     plt.close(fig)
 
 

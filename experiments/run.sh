@@ -5,22 +5,29 @@ cd "$(dirname "$0")/.."
 
 run=${1:?Choose baseline or broader}
 stage=${2:-all}
+updates=${3:-2000}
+case "$updates" in
+    2000) policy="$run"; stages=(collect verify view train rollout compare) ;;
+    10000) policy="$run-10k"; stages=(train rollout compare)
+        case "$stage" in all|train|rollout|compare) ;; *) echo "Collection and verification belong to the dataset run" >&2; exit 2 ;; esac ;;
+    *) echo "Choose 2000 or 10000 updates" >&2; exit 2 ;;
+esac
 case "$run" in
     baseline) task=HCIS-CupStacking-SingleArm-v0; seed=1701 ;;
     broader) task=HCIS-CupStacking-BroaderPoses-SingleArm-v0; seed=1702 ;;
     *) echo "Expected baseline or broader" >&2; exit 2 ;;
 esac
 if [[ $stage == all ]]; then
-    for stage in collect verify view train rollout compare; do
-        bash experiments/run.sh "$run" "$stage"
+    for stage in "${stages[@]}"; do
+        bash experiments/run.sh "$run" "$stage" "$updates"
     done
     exit
 fi
 
 dataset="m1461023/cup-$run"
 store="stores/cup-$run"
-checkpoint="outputs/train/$run/checkpoints/last/pretrained_model"
-evidence="outputs/evidence/$run"
+checkpoint="outputs/train/$policy/checkpoints/last/pretrained_model"
+evidence="outputs/evidence/$policy"
 mkdir -p "$evidence" outputs/logs
 export PYTHONUNBUFFERED=1
 if [[ $stage == collect || $stage == rollout ]]; then
@@ -36,11 +43,29 @@ fi
 case "$stage" in
     collect)
         test ! -e "datasets/$dataset" || { echo "Dataset already exists: datasets/$dataset" >&2; exit 1; }
-        python scripts/datagen/generate.py --task "$task" --seed "$seed" --num_demos 48 --num_envs 3 \
-            --device cuda --enable_cameras --headless --record --use_lerobot_recorder \
-            --lerobot_dataset_repo_id "$dataset" 2>&1 | tee "outputs/logs/collect-$run.log"
-        grep -Fq "Completed all 48 episodes." "outputs/logs/collect-$run.log"
-        test -s "datasets/$dataset/meta/info.json"
+        record() {
+            python scripts/datagen/generate.py --task "$task" --seed "$1" --num_demos "$2" --num_envs 3 \
+                --device cuda --enable_cameras --headless --record --use_lerobot_recorder \
+                --lerobot_dataset_repo_id "$3" 2>&1 | tee "$4"
+            grep -Fq "Completed all $2 episodes." "$4"
+        }
+        if [[ $run == baseline ]]; then
+            record "$seed" 48 "$dataset" "outputs/logs/collect-$run.log"
+            python experiments/collection_parts.py check "datasets/$dataset" "outputs/logs/collect-$run.log" 48
+        else
+            for part in first continuation; do
+                if [[ $part == first ]]; then part_seed=1702; attempts=33; else part_seed=1703; attempts=15; fi
+                part_dataset="$dataset-$part"
+                part_log="outputs/logs/collect-broader-$part.log"
+                if [[ ! -e "datasets/$part_dataset" ]]; then record "$part_seed" "$attempts" "$part_dataset" "$part_log"; fi
+                python experiments/collection_parts.py check "datasets/$part_dataset" "$part_log" "$attempts"
+            done
+            bash experiments/run.sh broader merge
+        fi
+        ;;
+    merge)
+        [[ $run == broader && $updates == 2000 ]]
+        python experiments/collection_parts.py merge
         ;;
     verify|compare)
         args=(--store "$store" --spec my_specs/object_pose.ttl --format text)
@@ -49,6 +74,7 @@ case "$stage" in
             python scripts/store.py ingest --dataset "datasets/$dataset"
         else
             args+=(--rollout-log "$evidence/rollout.jsonl")
+            if [[ $updates == 10000 ]]; then args+=(--no-save --no-figures); fi
         fi
         result=$(mktemp "$evidence/$stage.XXXXXX")
         status=0
@@ -60,22 +86,24 @@ from pathlib import Path
 report = json.loads(Path(sys.argv[1]).read_text())
 checks = report["checks"]
 comparisons = report["comparisons"]
-assert checks and all(c["axes"] and not c["errors"] for c in checks), checks
-if sys.argv[2] == "compare":
-    assert len(comparisons) == 1 and comparisons[0]["runs"] == 24
-    assert comparisons[0]["aborted"] == 0 and not comparisons[0]["errors"]
-if int(sys.argv[3]):
-    assert int(sys.argv[3]) == 1 and any(c["violations"] for c in checks), report
+status = int(sys.argv[3])
+if sys.argv[2] == "verify":
+    assert len(checks) == 1 and checks[0]["axes"] and not checks[0]["errors"], checks
+    assert status == int(bool(checks[0]["violations"])), report
+else:
+    assert status == 0 and not checks and len(comparisons) == 1, report
+    c = comparisons[0]
+    assert c["axes"] and c["runs"] == 24 and not c["aborted"] and not c["errors"], c
 PY
         mv "$result" "$evidence/$stage.json"
         ;;
     train)
-        test -s "$evidence/verify.json"
-        bash experiments/train.sh "$run"
+        test -s "outputs/evidence/$run/verify.json"
+        bash experiments/train.sh "$run" "$updates"
         ;;
     rollout)
         test -s "$checkpoint/model.safetensors"
-        log="outputs/logs/rollout-$run.log"
+        log="outputs/logs/rollout-$policy.log"
         python scripts/rollout.py --task eval/cup_stacking_eval.py --policy_type lerobot-act \
             --policy_checkpoint_path "$checkpoint" --seed 42 --eval_rounds 24 --num_envs 3 \
             --enable_cameras --headless --device cuda --snapshot_dir "$evidence/snapshots" 2>&1 | tee "$log"
@@ -97,18 +125,20 @@ PY
         lerobot-dataset-viz --repo-id "$dataset" --root "datasets/$dataset" --episode-index 0 \
             --num-workers 0 --batch-size 8 --display-compressed-images --save 1 --output-dir "$evidence"
         png=$(mktemp "$evidence/viewer-XXXXXX.png")
-        viewer=(rerun "$evidence/m1461023_cup-${run}_episode_0.rrd" --window-size 1400x900 --screenshot-to "$png")
+        recording="$evidence/m1461023_cup-${run}_episode_0.rrd"
         if command -v xvfb-run >/dev/null; then
-            viewer=(env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1400x900x24" "${viewer[@]}")
-        fi
-        status=0
-        "${viewer[@]}" > "$evidence/viewer-render.log" 2>&1 || status=$?
-        # Rerun 0.26.2 can exit 102 during shutdown after writing a complete screenshot.
-        if (( status != 0 )); then
-            [[ $status == 102 ]] && grep -Fq 'Failed to take store hub from the Viewer' "$evidence/viewer-render.log" || exit "$status"
+            env -u WAYLAND_DISPLAY -u WAYLAND_SOCKET XDG_SESSION_TYPE=x11 xvfb-run -a -s "-screen 0 1400x900x24 -dpi 96" \
+                python experiments/capture_viewer.py "$recording" "$png" > "$evidence/viewer-render.log" 2>&1
+        else
+            status=0
+            rerun "$recording" --bind 127.0.0.1 --window-size 1400x900 --screenshot-to "$png" > "$evidence/viewer-render.log" 2>&1 || status=$?
+            # Rerun 0.26.2 can exit 102 during shutdown after writing a complete screenshot.
+            if (( status != 0 )); then
+                [[ $status == 102 ]] && grep -Fq 'Failed to take store hub from the Viewer' "$evidence/viewer-render.log" || exit "$status"
+            fi
         fi
         python -c 'from PIL import Image; import sys; im = Image.open(sys.argv[1]); assert im.format == "PNG" and im.width >= 1000; im.verify()' "$png"
         mv "$png" "$evidence/viewer.png"
         ;;
-    *) echo "Expected collect, verify, train, rollout, compare, view, or all" >&2; exit 2 ;;
+    *) echo "Expected collect, merge, verify, train, rollout, compare, view, or all" >&2; exit 2 ;;
 esac

@@ -27,15 +27,18 @@ if __name__ == "__main__":
     REVISIONS.mkdir(parents=True, exist_ok=True)
     artifacts = {}
     for run in ("baseline", "broader"):
-        evidence = ROOT / "outputs/evidence" / run
-        comparison = json.loads((evidence / "compare.json").read_text())["comparisons"][0]
-        if comparison["errors"] or comparison["aborted"] or comparison["runs"] != 24:
-            raise ValueError(f"Incomplete public evaluation for {run}")
         dataset = ROOT / "datasets/m1461023" / f"cup-{run}"
-        header = json.loads((evidence / "rollout.jsonl").read_text().splitlines()[0])
-        checkpoint = (ROOT / header["checkpoint"]).resolve()
         artifacts[f"{run}-dataset"] = snapshot(f"{run}-dataset", dataset, ["data", "meta", "videos"])
-        artifacts[f"{run}-act"] = snapshot(f"{run}-act", checkpoint, ["."])
+        for policy, steps in [(run, 2000), (run + "-10k", 10000)]:
+            evidence = ROOT / "outputs/evidence" / policy
+            comparison = json.loads((evidence / "compare.json").read_text())["comparisons"][0]
+            if comparison["errors"] or comparison["aborted"] or comparison["runs"] != 24:
+                raise ValueError(f"Incomplete public evaluation for {policy}")
+            header = json.loads((evidence / "rollout.jsonl").read_text().splitlines()[0])
+            checkpoint = (ROOT / header["checkpoint"]).resolve()
+            assert json.loads((checkpoint.parent / "training_state/training_step.json").read_text())["step"] == steps
+            assert json.loads((checkpoint / "train_config.json").read_text())["dataset"]["repo_id"] == f"m1461023/cup-{run}"
+            artifacts[f"{policy}-act"] = snapshot(f"{policy}-act", checkpoint, ["."])
     target = ROOT / "outputs/evidence/revisions.json"
     target.write_text(json.dumps(artifacts, indent=2) + "\n")
     print(target.relative_to(ROOT))
