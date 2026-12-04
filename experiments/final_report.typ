@@ -163,8 +163,7 @@ In the opening front demonstration image, resizing reduces the visible blue and 
   ..trained.filter(p => p.at(0) in transfer).map(transfer-row).flatten())
 #cap[*Table 4.* Each checkpoint sees eight frames per episode from the other dataset. The test takes the first action from a fresh chunk at frames 0, 120, 237, 259, 340, 475, 530 and 594. It uses the deployed image resize, checkpoint processors and unnormalized joint targets.]
 On the broader holdout, extending original ACT training lowered arm error from 0.0249 to 0.0236 rad, while gripper agreement fell from 207/208 to 205/208. #if "broader-10k" in transfer [
-  #let extended = transfer.at("broader-10k")
-  On the original holdout, the broader 2,000- and 10,000-update checkpoints averaged #calc.round(transfer.broader.arm_mae_rad, digits: 4) and #calc.round(extended.arm_mae_rad, digits: 4) rad of arm error. They matched #transfer.broader.gripper_correct and #extended.gripper_correct of #extended.frames gripper commands, respectively.
+  On the original holdout, extending broader ACT training reduced arm error from 0.0112 to 0.0102 rad. Both checkpoints matched all 296 gripper commands.
 ] else [Broader ACT at 2,000 updates reproduced all 296 sampled original gripper signs.] The holdout differs between training distributions. Live trials are needed to rank their stacking performance.
 
 #sub[How reliable are the demonstrations?]
